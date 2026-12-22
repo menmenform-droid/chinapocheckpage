@@ -116,6 +116,7 @@
       checkLogs: Array.isArray(lv.checkLogs) ? lv.checkLogs : Object.values(lv.checkLogs || {}),
       photos: Array.isArray(lv.photos) ? lv.photos : Object.values(lv.photos || {}),
       alloc,
+      rspRm: lv.rspRm !== undefined ? String(lv.rspRm) : "",
       allocBy: lv.allocBy || "",
       allocAt: lv.allocAt || 0,
       dispatchStatus: lv.dispatchStatus || "",

@@ -94,6 +94,7 @@
             <div class="name-en-main">${esc(it.nameEn)}</div>
             <div class="name-zh-sub">${esc(it.nameZh)}</div>
             ${it.barcode ? `<span class="barcode-chip" data-copy="${esc(it.barcode)}">🏷 ${esc(it.barcode)}</span>` : ""}
+            ${it.rspRm ? `<span class="status-badge sb-green" style="margin-left:4px;font-size:11px;">RSP RM ${esc(it.rspRm.replace(/^RM\s*/i, ""))}</span>` : ""}
             ${it.notes ? `<div class="warn-note">${esc(it.notes)}</div>` : ""}
           </div>
         </div>
@@ -218,7 +219,7 @@
           <div class="stat-cell"><span class="k">Qty/Ctn</span><span class="v">${it.qtyPerCtn || "-"}</span></div>
           <div class="stat-cell"><span class="k">PO CTN</span><span class="v">${it.poCtn}</span></div>
           <div class="stat-cell"><span class="k">PO Total</span><span class="v">${Number(it.poTotalQty).toLocaleString()}</span></div>
-          <div class="stat-cell price"><span class="k">Cost RMB</span><span class="v">¥${Number(it.costRmb).toFixed(2)}</span></div>
+          <div class="stat-cell price"><span class="k">${it.rspRm ? "RSP (RM)" : "Cost RMB"}</span><span class="v" style="${it.rspRm ? "color:var(--green);" : ""}">${it.rspRm ? "RM " + esc(it.rspRm.replace(/^RM\s*/i, "")) : "¥" + Number(it.costRmb).toFixed(2)}</span></div>
         </div>
       </div>
 

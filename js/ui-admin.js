@@ -308,6 +308,7 @@
               <td style="text-align:right;">${it.qtyPerCtn || "-"}</td>
               <td style="text-align:right;"><strong>${it.poCtn}</strong><br><span style="font-size:9px;">Chk:${it.checkedCtn}</span></td>
               ${opts.showPrice ? `<td style="text-align:right;">¥${Number(it.costRmb).toFixed(2)}</td>` : ""}
+              <td style="text-align:right;font-weight:700;color:#15803d;">${it.rspRm ? "RM " + esc(it.rspRm.replace(/^RM\s*/i, "")) : "—"}</td>
               <td><div class="pm-alloc-tags">${tags || "—"}</div></td>
             </tr>
           `;
@@ -326,6 +327,7 @@
             <th style="width:48px;">Qty/Ctn</th>
             <th style="width:52px;">PO/Chk</th>
             ${opts.showPrice ? `<th style="width:58px;">Cost RMB</th>` : ""}
+            <th style="width:62px;">RSP (RM)</th>
             <th>Branch Distribution (Per Item)</th>
           </tr></thead>
           <tbody>${rows}</tbody>
@@ -380,8 +382,8 @@
     const branches = app.state.branches;
     const headers = [
       "ID", "PO No", "Vendor", "Model Code", "Name (EN)", "Name (ZH)", "Barcode/ISBN",
-      "Cost (RMB)", "Qty/Ctn", "PO Ctn", "PO Total", "Checked Ctn", "Checked Pcs",
-      "Dispatch Status", "Claimed By", "Notes",
+      "Cost (RMB)", "RSP (RM)", "Qty/Ctn", "PO Ctn", "PO Total", "Checked Ctn", "Checked Pcs",
+      "Dispatch Status", "Notes",
       ...branches,
     ];
     const csvEsc = (v) => {
@@ -393,8 +395,8 @@
       const row = [
         it.id, it.poNo, it.vendor, it.modelCode, it.nameEn, it.nameZh,
         it.barcode ? `\t${it.barcode}` : "",
-        it.costRmb, it.qtyPerCtn, it.poCtn, it.poTotalQty, it.checkedCtn, it.checkedPcs,
-        it.dispatchStatus || "", it.claimedBy || "", it.remark || it.notes || "",
+        it.costRmb, it.rspRm || "", it.qtyPerCtn, it.poCtn, it.poTotalQty, it.checkedCtn, it.checkedPcs,
+        it.dispatchStatus || "", it.remark || it.notes || "",
         ...branches.map((b) => it.alloc[b] || ""),
       ];
       lines.push(row.map(csvEsc).join(","));

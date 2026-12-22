@@ -249,8 +249,9 @@
             ${it.notes ? `<div class="warn-note">${esc(it.notes)}</div>` : ""}
           </div>
         </div>
-        <div class="stats-grid">
+        <div class="stats-grid" style="grid-template-columns:repeat(5,minmax(0,1fr));">
           <div class="stat-cell price"><span class="k">Cost RMB</span><span class="v">¥${Number(it.costRmb).toFixed(2)}</span></div>
+          <div class="stat-cell" style="background:#f0fdf4;border-radius:6px;"><span class="k" style="color:var(--green);">RSP (RM)</span><span class="v" style="color:var(--green);">${it.rspRm ? "RM " + esc(it.rspRm.replace(/^RM\s*/i, "")) : "—"}</span></div>
           <div class="stat-cell"><span class="k">Qty/Ctn</span><span class="v">${it.qtyPerCtn || "-"}</span></div>
           <div class="stat-cell"><span class="k">PO CTN</span><span class="v">${it.poCtn}</span></div>
           <div class="stat-cell"><span class="k">PO Total</span><span class="v">${Number(it.poTotalQty).toLocaleString()}</span></div>
@@ -345,6 +346,10 @@
           <div class="stat-cell"><span class="k">Qty/Ctn</span><span class="v">${it.qtyPerCtn || "-"}</span></div>
           <div class="stat-cell"><span class="k">PO CTN</span><span class="v">${it.poCtn}</span></div>
           <div class="stat-cell"><span class="k">PO Total</span><span class="v">${Number(it.poTotalQty).toLocaleString()}</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:10px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:9px;padding:8px 10px;">
+          <label for="inBossRspRm" style="font-weight:800;font-size:13px;color:var(--green);white-space:nowrap;">💰 RSP (RM):</label>
+          <input type="text" id="inBossRspRm" inputmode="decimal" value="${esc(it.rspRm)}" placeholder="e.g. 9.90 or 3 for RM10" autocomplete="off" style="flex:1;height:36px;border:1.5px solid #4ade80;border-radius:8px;padding:0 10px;font-size:15px;font-weight:800;color:var(--green);background:#fff;" />
         </div>
       </div>
 
@@ -498,6 +503,7 @@
 
     const saveAlloc = (publish) => {
       const alloc = readGridAlloc();
+      const rspRm = (document.getElementById("inBossRspRm")?.value || "").trim();
       const hasAny = Object.keys(alloc).length > 0;
       if (publish && !hasAny) {
         app.toast("Enter at least 1 branch quantity before publishing.", "warn");
@@ -516,6 +522,7 @@
       }
       app.updateLive(itemId, {
         alloc,
+        rspRm,
         allocBy: app.ensureUserName(),
         allocAt: Date.now(),
         dispatchStatus: nextStatus,

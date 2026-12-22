@@ -113,7 +113,10 @@
             <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">
               Qty/Ctn: <strong>${it.qtyPerCtn || "-"}</strong> · PO: <strong>${it.poCtn} CTN</strong> · Checked: <strong style="color:var(--teal);">${it.checkedCtn} CTN${it.checkedPcs ? "+" + it.checkedPcs + " pcs" : ""}</strong>
             </div>
-            ${it.barcode ? `<span class="barcode-chip" data-copy="${esc(it.barcode)}">🏷 ${esc(it.barcode)}</span>` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:3px;">
+              ${it.rspRm ? `<span class="status-badge sb-green" style="font-size:12px;">💰 RSP RM ${esc(it.rspRm.replace(/^RM\s*/i, ""))}</span>` : ""}
+              ${it.barcode ? `<span class="barcode-chip" data-copy="${esc(it.barcode)}">🏷 ${esc(it.barcode)}</span>` : ""}
+            </div>
           </div>
         </div>
 
