@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3a5f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>China PO Tracker — MBS World</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body class="on-home">
+  <!-- ================= TOP HEADER ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <button type="button" id="btnBackHome" class="btn-home-back" title="Back to Main Page" aria-label="Back to Main Page" hidden>← Home</button>
+      <div id="brandLogo" class="brand-logo" aria-hidden="true">PO</div>
+      <div class="brand-text">
+        <div id="headerTitle" class="brand-title">China PO Tracker</div>
+        <div class="brand-sub">
+          <span id="headerContainer" class="chip-container">MBS26-A-9M</span>
+          <span id="syncPill" class="sync-pill local" title="Cloud Sync Status">🟡 Local Mode</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN VIEWPORT ================= -->
+  <main id="appMain" class="app-main">
+    <!-- MAIN HOME PAGE: 4 BIG ROLE BUTTONS ONLY -->
+    <section id="view-home" class="tab-view active" aria-label="Main Menu">
+      <div class="home-shell">
+        <div class="home-intro">
+          <h1>China PO Operations</h1>
+          <p>Container <strong id="homeContainerCode">MBS26-A-9M</strong> · Select your workspace</p>
+        </div>
+
+        <div class="home-grid">
+          <button type="button" class="portal-btn portal-teal" data-enter-tab="checker">
+            <span class="portal-ico" aria-hidden="true">📦</span>
+            <span class="portal-body">
+              <span class="portal-title">Warehouse Checker</span>
+              <span class="portal-desc">Count cartons/pcs, scan barcode &amp; take photos</span>
+            </span>
+            <span id="homeBadgeChecker" class="portal-pill">0 / 479 checked</span>
+          </button>
+
+          <button type="button" class="portal-btn portal-indigo" data-enter-tab="boss">
+            <span class="portal-ico" aria-hidden="true">👔</span>
+            <span class="portal-body">
+              <span class="portal-title">Boss Allocation</span>
+              <span class="portal-desc">Allocate checked items, view History &amp; reuse templates</span>
+            </span>
+            <span id="homeBadgeBoss" class="portal-pill">0 ready to allocate</span>
+          </button>
+
+          <button type="button" class="portal-btn portal-amber" data-enter-tab="picker">
+            <span class="portal-ico" aria-hidden="true">🚚</span>
+            <span class="portal-body">
+              <span class="portal-title">Dispatch / Picker</span>
+              <span class="portal-desc">Claim pending orders, check off branches &amp; complete</span>
+            </span>
+            <span id="homeBadgePicker" class="portal-pill">0 pending</span>
+          </button>
+
+          <button type="button" class="portal-btn portal-navy" data-enter-tab="admin">
+            <span class="portal-ico" aria-hidden="true">📊</span>
+            <span class="portal-body">
+              <span class="portal-title">Master / Print / Settings</span>
+              <span class="portal-desc">Completed archive, A4 print, branches &amp; cloud sync</span>
+            </span>
+            <span id="homeBadgeAdmin" class="portal-pill">21 branches</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: Warehouse Checker -->
+    <section id="view-checker" class="tab-view" aria-label="Warehouse Checker" hidden>
+      <div class="sticky-controls">
+        <div class="search-row">
+          <div class="search-box">
+            <label for="checkerSearch" class="visually-hidden">Search model, name, vendor, PO or barcode</label>
+            <input type="search" id="checkerSearch" placeholder="Search model / name / vendor / PO / barcode..." autocomplete="off" />
+            <button type="button" id="btnClearCheckerSearch" class="icon-clear" aria-label="Clear search" hidden>✕</button>
+          </div>
+          <button type="button" id="btnScanSearch" class="btn btn-teal btn-icon" title="Scan Barcode">📷 Scan</button>
+          <button type="button" id="btnAddExtraItem" class="btn btn-outline btn-icon" title="Add Extra / Unlisted Item">+ Extra</button>
+        </div>
+        <div class="filter-row">
+          <select id="checkerVendor" aria-label="Filter by Vendor" class="select-sm">
+            <option value="">All Vendors</option>
+          </select>
+          <div class="pill-group" id="checkerStatusPills" role="group" aria-label="Check Status Filter">
+            <button type="button" class="fpill active" data-filter="all">All</button>
+            <button type="button" class="fpill" data-filter="unchecked">Unchecked</button>
+            <button type="button" class="fpill" data-filter="partial">Checked</button>
+            <button type="button" class="fpill" data-filter="done">Full / Over</button>
+          </div>
+        </div>
+        <div id="checkerSummaryBar" class="mini-summary"></div>
+      </div>
+      <div id="checkerList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 2: Boss Allocation -->
+    <section id="view-boss" class="tab-view" aria-label="Boss Allocation" hidden>
+      <div class="sticky-controls">
+        <div class="search-row">
+          <div class="search-box">
+            <label for="bossSearch" class="visually-hidden">Search checked item or history</label>
+            <input type="search" id="bossSearch" placeholder="Search model / name / vendor / ISBN..." autocomplete="off" />
+            <button type="button" id="btnClearBossSearch" class="icon-clear" aria-label="Clear search" hidden>✕</button>
+          </div>
+          <button type="button" id="btnNewTemplateTop" class="btn btn-indigo btn-icon" title="Create New Distribution Template">+ Template</button>
+        </div>
+        <div class="filter-row">
+          <select id="bossVendor" aria-label="Filter by Vendor" class="select-sm">
+            <option value="">All Vendors</option>
+          </select>
+          <div class="pill-group" id="bossStatusPills" role="group" aria-label="Boss Workspace Tabs">
+            <button type="button" class="fpill active" data-filter="to_allocate">🔥 To Allocate</button>
+            <button type="button" class="fpill" data-filter="history">📜 History</button>
+            <button type="button" class="fpill" data-filter="templates">⭐ Templates</button>
+          </div>
+        </div>
+        <div id="bossSummaryBar" class="mini-summary"></div>
+      </div>
+      <div id="bossList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 3: Dispatch / Picker -->
+    <section id="view-picker" class="tab-view" aria-label="Dispatch and Picker Tasks" hidden>
+      <div class="sticky-controls">
+        <div class="search-row">
+          <div class="search-box">
+            <label for="pickerSearch" class="visually-hidden">Search pending dispatch items</label>
+            <input type="search" id="pickerSearch" placeholder="Search model / item / branch..." autocomplete="off" />
+            <button type="button" id="btnClearPickerSearch" class="icon-clear" aria-label="Clear search" hidden>✕</button>
+          </div>
+        </div>
+        <div class="filter-row">
+          <div class="pill-group" id="pickerStatusPills" role="group" aria-label="Task Status Filter">
+            <button type="button" class="fpill active" data-filter="active">All Active</button>
+            <button type="button" class="fpill" data-filter="pending">🟡 Pending</button>
+            <button type="button" class="fpill" data-filter="in_progress">🔵 In Progress</button>
+          </div>
+        </div>
+        <div id="pickerSummaryBar" class="mini-summary"></div>
+      </div>
+      <div id="pickerList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 4: Master / Print / Settings -->
+    <section id="view-admin" class="tab-view" aria-label="Master, Print and Settings" hidden>
+      <div id="adminContainer" class="admin-wrap"></div>
+    </section>
+  </main>
+
+  <!-- ================= BOTTOM NAVIGATION (Shown inside workspaces, hidden on Home) ================= -->
+  <nav id="bottomNav" class="bottom-nav" aria-label="Workspace Navigation" hidden>
+    <button type="button" class="nav-btn" data-tab="home">
+      <span class="nav-ico" aria-hidden="true">🏠</span>
+      <span class="nav-lbl">Home</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="checker">
+      <span class="nav-ico" aria-hidden="true">📦</span>
+      <span class="nav-lbl">Check</span>
+      <span id="badgeChecker" class="nav-badge" hidden>0</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="boss">
+      <span class="nav-ico" aria-hidden="true">👔</span>
+      <span class="nav-lbl">Boss</span>
+      <span id="badgeBoss" class="nav-badge" hidden>0</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="picker">
+      <span class="nav-ico" aria-hidden="true">🚚</span>
+      <span class="nav-lbl">Dispatch</span>
+      <span id="badgePicker" class="nav-badge badge-amber" hidden>0</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="admin">
+      <span class="nav-ico" aria-hidden="true">📊</span>
+      <span class="nav-lbl">Master</span>
+    </button>
+  </nav>
+
+  <!-- ================= MODAL: Checker Item Detail ================= -->
+  <dialog id="dlgChecker" class="sheet-dialog" closedby="any" aria-labelledby="dlgCheckerTitle">
+    <div class="dlg-head">
+      <h2 id="dlgCheckerTitle">Item Check</h2>
+      <button type="button" class="btn-close-dlg" data-close-dialog="dlgChecker" aria-label="Close">✕</button>
+    </div>
+    <div id="dlgCheckerBody" class="dlg-body"></div>
+  </dialog>
+
+  <!-- ================= MODAL: Boss Allocation ================= -->
+  <dialog id="dlgBoss" class="sheet-dialog sheet-wide" closedby="any" aria-labelledby="dlgBossTitle">
+    <div class="dlg-head">
+      <h2 id="dlgBossTitle">Boss Branch Allocation</h2>
+      <button type="button" class="btn-close-dlg" data-close-dialog="dlgBoss" aria-label="Close">✕</button>
+    </div>
+    <div id="dlgBossBody" class="dlg-body"></div>
+  </dialog>
+
+  <!-- ================= MODAL: Barcode Scanner ================= -->
+  <dialog id="dlgScanner" class="sheet-dialog" closedby="any" aria-labelledby="dlgScannerTitle">
+    <div class="dlg-head">
+      <h2 id="dlgScannerTitle">📷 Scan Barcode / ISBN</h2>
+      <button type="button" class="btn-close-dlg" data-close-dialog="dlgScanner" aria-label="Close">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div id="scannerViewport" class="scanner-box">
+        <div class="scanner-hint">Starting camera... You can also use a Bluetooth barcode scanner or type below.</div>
+      </div>
+      <div class="scanner-manual">
+        <label for="manualBarcodeInput">Or scan with Bluetooth gun / type barcode:</label>
+        <div class="inline-form">
+          <input type="text" id="manualBarcodeInput" placeholder="Enter barcode and press Enter..." />
+          <button type="button" id="btnManualBarcodeOk" class="btn btn-primary">OK</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: Add Extra / Unlisted Item ================= -->
+  <dialog id="dlgExtra" class="sheet-dialog" closedby="any" aria-labelledby="dlgExtraTitle">
+    <div class="dlg-head">
+      <h2 id="dlgExtraTitle">+ Add Extra / Unlisted Item</h2>
+      <button type="button" class="btn-close-dlg" data-close-dialog="dlgExtra" aria-label="Close">✕</button>
+    </div>
+    <form id="formExtraItem" class="dlg-body form-stack">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="exVendor">Vendor *</label>
+          <input type="text" id="exVendor" required placeholder="e.g. BATE / Unknown Vendor" />
+        </div>
+        <div class="field">
+          <label for="exPoNo">PO No</label>
+          <input type="text" id="exPoNo" placeholder="e.g. EXTRA-01" />
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="exModel">Model Code *</label>
+          <input type="text" id="exModel" required placeholder="Carton item code" />
+        </div>
+        <div class="field">
+          <label for="exBarcode">Barcode / ISBN</label>
+          <input type="text" id="exBarcode" placeholder="Optional" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="exNameEn">Product Name (EN) *</label>
+        <input type="text" id="exNameEn" required placeholder="e.g. New Pencil Case" />
+      </div>
+      <div class="field">
+        <label for="exNameZh">Chinese Name (Optional)</label>
+        <input type="text" id="exNameZh" placeholder="Optional Chinese description" />
+      </div>
+      <div class="form-grid-3">
+        <div class="field">
+          <label for="exQpc">Qty / Ctn</label>
+          <input type="number" id="exQpc" min="0" step="any" value="0" />
+        </div>
+        <div class="field">
+          <label for="exPoCtn">PO Cartons</label>
+          <input type="number" id="exPoCtn" min="0" step="any" value="1" />
+        </div>
+        <div class="field">
+          <label for="exCost">Cost (RMB)</label>
+          <input type="number" id="exCost" min="0" step="any" value="0" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="exNotes">Remarks</label>
+        <input type="text" id="exNotes" placeholder="e.g. Extra carton not listed on PO" />
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-outline" data-close-dialog="dlgExtra">Cancel</button>
+        <button type="submit" class="btn btn-primary">💾 Add &amp; Check Item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ================= MODAL: Allocation Templates ================= -->
+  <dialog id="dlgTemplates" class="sheet-dialog" closedby="any" aria-labelledby="dlgTemplatesTitle">
+    <div class="dlg-head">
+      <h2 id="dlgTemplatesTitle">⭐ Saved Allocation Templates</h2>
+      <button type="button" class="btn-close-dlg" data-close-dialog="dlgTemplates" aria-label="Close">✕</button>
+    </div>
+    <div id="dlgTemplatesBody" class="dlg-body"></div>
+  </dialog>
+
+  <!-- ================= MODAL: Photo Lightbox ================= -->
+  <dialog id="dlgLightbox" class="lightbox-dialog" closedby="any" aria-label="Photo Preview">
+    <button type="button" class="lightbox-close" data-close-dialog="dlgLightbox" aria-label="Close Preview">✕</button>
+    <img id="lightboxImg" src="" alt="Enlarged product photo" />
+    <div id="lightboxCaption" class="lightbox-caption"></div>
+  </dialog>
+
+  <!-- ================= MODAL: Print Config ================= -->
+  <dialog id="dlgPrint" class="sheet-dialog" closedby="any" aria-labelledby="dlgPrintTitle">
+    <div class="dlg-head">
+      <h2 id="dlgPrintTitle">🖨️ Print Bilingual A4 Sheet</h2>
+      <button type="button" class="btn-close-dlg" data-close-dialog="dlgPrint" aria-label="Close">✕</button>
+    </div>
+    <div id="dlgPrintBody" class="dlg-body"></div>
+  </dialog>
+
+  <!-- ================= PRINT MOUNT ================= -->
+  <div id="printMount" class="print-mount" aria-hidden="true"></div>
+
+  <!-- ================= TOAST ================= -->
+  <div id="toastStack" class="toast-stack" role="status" aria-live="polite"></div>
+
+  <!-- ================= SCRIPTS ================= -->
+  <script src="./js/config.js"></script>
+  <script src="./js/default-data.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js" defer></script>
+  <script src="./js/app.js" defer></script>
+  <script src="./js/ui-checker.js" defer></script>
+  <script src="./js/ui-boss.js" defer></script>
+  <script src="./js/ui-picker.js" defer></script>
+  <script src="./js/ui-admin.js" defer></script>
+</body>
+</html>
