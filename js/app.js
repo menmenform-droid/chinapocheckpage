@@ -411,6 +411,47 @@
     }
   }
 
+  function removeLive(itemId) {
+    delete state.live[itemId];
+    const isExtra = String(itemId).startsWith("EX");
+    if (isExtra) delete state.items[itemId];
+    persistLocal();
+    notify();
+
+    if (fbDb) {
+      fbDb.ref(`chinaPo/containers/${state.containerId}/live/${itemId}`).remove().catch((e) => {
+        toast("Cloud delete failed: " + e.message, "err");
+      });
+      if (isExtra) {
+        fbDb.ref(`chinaPo/containers/${state.containerId}/items/${itemId}`).remove().catch(() => {});
+      }
+    }
+  }
+
+  async function clearAllLiveTestData() {
+    state.live = {};
+    Object.keys(state.items).forEach((k) => {
+      if (k.startsWith("EX")) delete state.items[k];
+    });
+    state.lastBossAlloc = null;
+    persistLocal();
+    notify();
+
+    if (fbDb) {
+      await fbDb.ref(`chinaPo/containers/${state.containerId}/live`).remove();
+      const snap = await fbDb.ref(`chinaPo/containers/${state.containerId}/items`).once("value");
+      const val = snap.val() || {};
+      const removals = {};
+      Object.keys(val).forEach((k) => {
+        if (k.startsWith("EX")) removals[k] = null;
+      });
+      if (Object.keys(removals).length) {
+        await fbDb.ref(`chinaPo/containers/${state.containerId}/items`).update(removals);
+      }
+    }
+    toast("Cleared all live test records (PO catalog kept intact)!", "ok");
+  }
+
   function toggleDispatchBranch(itemId, branchName, checked) {
     if (!state.live[itemId]) state.live[itemId] = {};
     if (!state.live[itemId].dispatchDone) state.live[itemId].dispatchDone = {};
@@ -621,6 +662,7 @@
     let bossHistoryCnt = 0;
     let pendingCnt = 0;
     let inProgCnt = 0;
+    let holdCnt = 0;
 
     for (const it of all) {
       const foundByChecker = it.checkedCtn > 0 || it.checkedPcs > 0 || (it.photos && it.photos.length > 0);
@@ -629,8 +671,9 @@
       if (it.allocBranches.length > 0 && !!it.dispatchStatus) bossHistoryCnt++;
       if (it.dispatchStatus === "pending") pendingCnt++;
       if (it.dispatchStatus === "in_progress") inProgCnt++;
+      if (it.dispatchStatus === "on_hold") holdCnt++;
     }
-    const activeDispatchCnt = pendingCnt + inProgCnt;
+    const activeDispatchCnt = pendingCnt + inProgCnt + holdCnt;
 
     // Update Home Page live pills
     const hChk = document.getElementById("homeBadgeChecker");
@@ -638,7 +681,7 @@
     const hBoss = document.getElementById("homeBadgeBoss");
     if (hBoss) hBoss.textContent = `${bossWaitingCnt} to allocate · ${bossHistoryCnt} history`;
     const hPick = document.getElementById("homeBadgePicker");
-    if (hPick) hPick.textContent = `${pendingCnt} pending · ${inProgCnt} active`;
+    if (hPick) hPick.textContent = `${pendingCnt} pending · ${inProgCnt + holdCnt} active${holdCnt ? " (" + holdCnt + " hold)" : ""}`;
     const hAdm = document.getElementById("homeBadgeAdmin");
     if (hAdm) hAdm.textContent = `${state.branches.length} branches · ${all.length} SKUs`;
 
@@ -849,6 +892,8 @@
     notify,
     switchTab,
     updateLive,
+    removeLive,
+    clearAllLiveTestData,
     toggleDispatchBranch,
     addExtraItem,
     saveBranches,

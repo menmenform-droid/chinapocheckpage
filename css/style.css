@@ -279,6 +279,7 @@ body.on-home .bottom-nav { display: none !important; }
 .po-card.state-done { border-left: 4px solid var(--green); }
 .po-card.state-pending { border-left: 4px solid var(--amber); }
 .po-card.state-inprog { border-left: 4px solid var(--blue); }
+.po-card.state-hold { border-left: 4px solid #ea580c; background: #fff7ed; }
 .po-card.state-warn { background: #fffbeb; border-color: #fcd34d; }
 
 .card-top { display: flex; gap: 10px; align-items: flex-start; }
@@ -342,6 +343,7 @@ body.on-home .bottom-nav { display: none !important; }
 .sb-teal { background: var(--teal-light); color: var(--teal); }
 .sb-green { background: var(--green-bg); color: var(--green); }
 .sb-amber { background: var(--amber-bg); color: #b45309; }
+.sb-orange { background: #ffedd5; color: #c2410c; }
 .sb-blue { background: var(--blue-bg); color: #1d4ed8; }
 
 .quick-actions { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -482,12 +484,16 @@ dialog.lightbox-dialog img {
   letter-spacing: .02em; margin: 0 0 8px 0; display: flex; justify-content: space-between; align-items: center;
 }
 
-.quick-add-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.quick-add-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 8px; }
 .btn-qty {
   height: 44px; border-radius: 10px; border: 1.5px solid var(--teal);
-  background: #fff; color: var(--teal); font-weight: 800; font-size: 15px; cursor: pointer;
+  background: #fff; color: var(--teal); font-weight: 800; font-size: 14px; cursor: pointer;
 }
 .btn-qty:active { background: var(--teal); color: #fff; }
+.btn-qty-minus {
+  border-color: #f87171; background: #fef2f2; color: var(--red);
+}
+.btn-qty-minus:active { background: var(--red); color: #fff; }
 
 .custom-add-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; }
 .field label { display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px; }

@@ -107,6 +107,7 @@
         <div class="card-foot">
           ${statusBadge}
           <div class="quick-actions">
+            ${it.checkedCtn > 0 ? `<button type="button" class="btn btn-soft-red btn-sm" data-quick-sub="${esc(it.id)}" title="Subtract 1 CTN">-1</button>` : ""}
             <button type="button" class="btn btn-soft-teal btn-sm" data-quick-add="${esc(it.id)}">+1 CTN</button>
             <button type="button" class="btn btn-primary btn-sm" data-open-check="${esc(it.id)}">Check / Photo</button>
           </div>
@@ -225,25 +226,33 @@
 
       <div class="section-box">
         <div class="section-title">
-          <span>➕ Add Checked Qty (CTN / PCS)</span>
+          <span>➕ Adjust Checked Qty (CTN / PCS)</span>
           <span style="color:var(--teal);font-size:12.5px;">Total: ${it.checkedCtn} CTN${it.checkedPcs ? " + " + it.checkedPcs + " PCS" : ""} (${it.checkedTotalPcs.toLocaleString()} pcs)</span>
         </div>
         <div class="quick-add-row">
-          <button type="button" class="btn-qty" data-add-ctn="1">+1 CTN</button>
-          <button type="button" class="btn-qty" data-add-ctn="2">+2 CTN</button>
-          <button type="button" class="btn-qty" data-add-ctn="5">+5 CTN</button>
-          <button type="button" class="btn-qty" data-add-ctn="10">+10 CTN</button>
+          <button type="button" class="btn-qty btn-qty-minus" data-add-ctn="-1">-1</button>
+          <button type="button" class="btn-qty" data-add-ctn="1">+1</button>
+          <button type="button" class="btn-qty" data-add-ctn="2">+2</button>
+          <button type="button" class="btn-qty" data-add-ctn="5">+5</button>
+          <button type="button" class="btn-qty" data-add-ctn="10">+10</button>
         </div>
         <div class="custom-add-grid">
           <div class="field">
-            <label for="inAddCtn">Add Cartons (CTN)</label>
-            <input type="number" id="inAddCtn" step="any" placeholder="e.g. 3 or 0.5" />
+            <label for="inAddCtn">Add / Minus CTN</label>
+            <input type="number" id="inAddCtn" step="any" placeholder="e.g. 3 or -1" />
           </div>
           <div class="field">
-            <label for="inAddPcs">Add Loose (PCS)</label>
-            <input type="number" id="inAddPcs" step="any" placeholder="e.g. 24" />
+            <label for="inAddPcs">Add / Minus PCS</label>
+            <input type="number" id="inAddPcs" step="any" placeholder="e.g. 24 or -12" />
           </div>
-          <button type="button" id="btnApplyCustomAdd" class="btn btn-teal" style="height:38px;">Add</button>
+          <button type="button" id="btnApplyCustomAdd" class="btn btn-teal" style="height:38px;">Apply</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);flex-wrap:wrap;">
+          <span style="font-size:11.5px;color:var(--muted);">Need direct fix?</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="btnSetExactQty" class="btn btn-outline btn-xs">✏️ Set Exact Qty</button>
+            ${it.checkedCtn > 0 || it.checkedPcs > 0 ? `<button type="button" id="btnResetZero" class="btn btn-soft-red btn-xs">🗑️ Reset to 0</button>` : ""}
+          </div>
         </div>
       </div>
 
@@ -298,6 +307,36 @@
       const c = parseFloat(document.getElementById("inAddCtn").value) || 0;
       const p = parseFloat(document.getElementById("inAddPcs").value) || 0;
       addCheckCount(itemId, c, p);
+    });
+
+    document.getElementById("btnSetExactQty").addEventListener("click", () => {
+      const ctnStr = window.prompt(`Enter exact Checked Cartons (CTN) for ${it.modelCode}:`, String(it.checkedCtn));
+      if (ctnStr === null) return;
+      const pcsStr = window.prompt(`Enter exact loose PCS for ${it.modelCode} (leave 0 if none):`, String(it.checkedPcs));
+      if (pcsStr === null) return;
+      const newCtn = Math.max(0, parseFloat(ctnStr) || 0);
+      const newPcs = Math.max(0, parseFloat(pcsStr) || 0);
+      const dCtn = Math.round((newCtn - it.checkedCtn) * 100) / 100;
+      const dPcs = Math.round((newPcs - it.checkedPcs) * 100) / 100;
+      const logs = [...it.checkLogs, { by: app.ensureUserName(), dCtn, dPcs, at: Date.now() }].slice(-30);
+      app.updateLive(itemId, {
+        checkedCtn: newCtn,
+        checkedPcs: newPcs,
+        checkLogs: logs,
+        lastCheckedAt: newCtn > 0 || newPcs > 0 ? Date.now() : 0,
+      });
+      app.toast(`Updated ${it.modelCode} to ${newCtn} CTN${newPcs ? " + " + newPcs + " PCS" : ""}`, "ok");
+    });
+
+    document.getElementById("btnResetZero")?.addEventListener("click", () => {
+      if (!window.confirm(`Reset checked quantity for ${it.modelCode} back to 0?`)) return;
+      app.updateLive(itemId, {
+        checkedCtn: 0,
+        checkedPcs: 0,
+        checkLogs: [],
+        lastCheckedAt: 0,
+      });
+      app.toast(`Reset ${it.modelCode} checked count to 0`, "warn");
     });
 
     const inBc = document.getElementById("inItemBarcode");
@@ -444,6 +483,11 @@
       const copyEl = e.target.closest("[data-copy]");
       if (copyEl) {
         navigator.clipboard?.writeText(copyEl.dataset.copy).then(() => app.toast("Copied barcode: " + copyEl.dataset.copy, "ok"));
+        return;
+      }
+      const qsBtn = e.target.closest("[data-quick-sub]");
+      if (qsBtn) {
+        addCheckCount(qsBtn.dataset.quickSub, -1, 0);
         return;
       }
       const qaBtn = e.target.closest("[data-quick-add]");

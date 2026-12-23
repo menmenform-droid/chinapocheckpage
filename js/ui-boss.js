@@ -194,6 +194,9 @@
     if (it.dispatchStatus === "completed") {
       statusBadge = `<span class="status-badge sb-green">✅ Completed (${it.allocBranches.length} branches)</span>`;
       cardCls = "state-done";
+    } else if (it.dispatchStatus === "on_hold") {
+      statusBadge = `<span class="status-badge sb-orange">⏸️ On Hold (${it.doneBranches.length}/${it.allocBranches.length})</span>`;
+      cardCls = "state-hold";
     } else if (it.dispatchStatus === "in_progress") {
       statusBadge = `<span class="status-badge sb-blue">🔵 In Progress (${it.doneBranches.length}/${it.allocBranches.length})</span>`;
       cardCls = "state-inprog";
@@ -516,7 +519,10 @@
       };
       let nextStatus = it.dispatchStatus;
       if (publish) {
-        nextStatus = it.dispatchStatus === "in_progress" ? "in_progress" : "pending";
+        nextStatus =
+          it.dispatchStatus === "in_progress" || it.dispatchStatus === "on_hold"
+            ? it.dispatchStatus
+            : "pending";
       } else if (!hasAny) {
         nextStatus = "";
       }

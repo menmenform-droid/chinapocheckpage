@@ -14,7 +14,7 @@
     const totalPoCtn = Math.round(all.reduce((s, x) => s + (Number(x.poCtn) || 0), 0) * 100) / 100;
     const totalChkCtn = Math.round(all.reduce((s, x) => s + (Number(x.checkedCtn) || 0), 0) * 100) / 100;
     const pendingTasks = all.filter((x) => x.dispatchStatus === "pending");
-    const inProgTasks = all.filter((x) => x.dispatchStatus === "in_progress");
+    const inProgTasks = all.filter((x) => x.dispatchStatus === "in_progress" || x.dispatchStatus === "on_hold");
     const completedTasks = all
       .filter((x) => x.dispatchStatus === "completed")
       .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
@@ -39,7 +39,10 @@
                   <strong>${esc(it.modelCode)}</strong> — ${esc(it.nameEn)}
                   <div style="font-size:11px;color:var(--muted);">${esc(it.vendor)} · ${fmtTime(it.completedAt)} · ${it.allocBranches.length} branches</div>
                 </div>
-                <button type="button" class="btn btn-outline btn-xs" data-reopen="${esc(it.id)}">🔄 Reopen</button>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-soft-red btn-xs" data-del-archive="${esc(it.id)}">🗑️ Delete</button>
+                  <button type="button" class="btn btn-outline btn-xs" data-reopen="${esc(it.id)}">🔄 Reopen</button>
+                </div>
               </div>`
           )
           .join("")
@@ -115,7 +118,8 @@
             ${window.APP_CLOUD_CONFIG?.googleSheetURL ? `<a href="${esc(window.APP_CLOUD_CONFIG.googleSheetURL)}" target="_blank" class="btn btn-outline btn-xs" style="text-decoration:none;">📗 Open Google Sheet</a>` : ""}
             ${window.APP_CLOUD_CONFIG?.googleDriveFolderURL ? `<a href="${esc(window.APP_CLOUD_CONFIG.googleDriveFolderURL)}" target="_blank" class="btn btn-outline btn-xs" style="text-decoration:none;">📁 Open Drive Photos</a>` : ""}
             <button type="button" id="btnSeedFb" class="btn btn-outline btn-xs">📤 Seed All 479 SKUs to Firebase</button>
-            <button type="button" id="btnResetLocal" class="btn btn-soft-red btn-xs">🗑️ Clear Local Cache</button>
+            <button type="button" id="btnClearAllLive" class="btn btn-soft-red btn-xs">🧹 Reset All Cloud Test Data</button>
+            <button type="button" id="btnResetLocal" class="btn btn-outline btn-xs">Clear Local Cache</button>
           </div>
         </div>
       </div>
@@ -128,12 +132,19 @@
     wrap.querySelectorAll("[data-reopen]").forEach((btn) => {
       btn.addEventListener("click", () => {
         app.updateLive(btn.dataset.reopen, {
-          dispatchStatus: "pending",
-          claimedBy: "",
-          completedBy: "",
+          dispatchStatus: "on_hold",
           completedAt: 0,
         });
-        app.toast("Reopened back to Pending queue!", "ok");
+        app.toast("Reopened back to On Hold!", "ok");
+      });
+    });
+
+    wrap.querySelectorAll("[data-del-archive]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const it = app.getMergedItem(btn.dataset.delArchive);
+        if (!window.confirm(`Delete "${it?.modelCode || ""}" record & reset its test data from Firebase?`)) return;
+        app.removeLive(btn.dataset.delArchive);
+        app.toast(`Deleted & reset ${it?.modelCode || "item"}`, "warn");
       });
     });
 
@@ -223,6 +234,14 @@
         await app.seedContainerToFirebase();
       } catch (err) {
         app.toast("Firebase seed failed: " + err.message, "err");
+      }
+    });
+    document.getElementById("btnClearAllLive").addEventListener("click", async () => {
+      if (!window.confirm("⚠️ Clear ALL live test records (checked counts, allocations, dispatch history) in Firebase?\n\nYour 479 PO items, branches & templates will stay safe!")) return;
+      try {
+        await app.clearAllLiveTestData();
+      } catch (err) {
+        app.toast("Failed to clear test data: " + err.message, "err");
       }
     });
     document.getElementById("btnResetLocal").addEventListener("click", () => {

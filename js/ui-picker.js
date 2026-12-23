@@ -1,12 +1,15 @@
 /**
  * Workspace 3: Dispatch / Picker UI (English)
- * Shows ONLY Pending & In-Progress tasks. Completed tasks disappear immediately into Admin Archive!
+ * Workflow:
+ *  - Pending -> Claim Task -> In Progress
+ *  - Partial work -> Tap "⏸️ Hold to Save" -> stays saved as On Hold (checked branches preserved!)
+ *  - Finished -> Tap "✅ Complete" -> disappears from active board & moves into Picker "📜 History" tab!
  */
 (function () {
   "use strict";
 
   let query = "";
-  let statusFilter = "active";
+  let statusFilter = "active"; // 'active' | 'pending' | 'in_progress' | 'on_hold' | 'history'
 
   function renderList() {
     const app = window.POApp;
@@ -14,66 +17,104 @@
 
     const all = app.getAllMergedItems();
 
+    const pendingList = all.filter((x) => x.dispatchStatus === "pending");
+    const inProgList = all.filter((x) => x.dispatchStatus === "in_progress");
+    const holdList = all.filter((x) => x.dispatchStatus === "on_hold");
     const activeTasks = all.filter(
-      (it) => it.dispatchStatus === "pending" || it.dispatchStatus === "in_progress"
+      (x) =>
+        x.dispatchStatus === "pending" ||
+        x.dispatchStatus === "in_progress" ||
+        x.dispatchStatus === "on_hold"
     );
+    const historyTasks = all.filter((x) => x.dispatchStatus === "completed");
 
-    const pendingCount = activeTasks.filter((x) => x.dispatchStatus === "pending").length;
-    const inProgCount = activeTasks.filter((x) => x.dispatchStatus === "in_progress").length;
-    const completedCount = all.filter((x) => x.dispatchStatus === "completed").length;
+    // Update live counts on pills
+    const pills = document.getElementById("pickerStatusPills");
+    if (pills) {
+      const setTxt = (f, t) => {
+        const el = pills.querySelector(`[data-filter="${f}"]`);
+        if (el) el.textContent = t;
+      };
+      setTxt("active", `All Active (${activeTasks.length})`);
+      setTxt("pending", `🟡 Pending (${pendingList.length})`);
+      setTxt("in_progress", `🔵 In Progress (${inProgList.length})`);
+      setTxt("on_hold", `⏸️ On Hold (${holdList.length})`);
+      setTxt("history", `📜 History (${historyTasks.length})`);
+    }
 
-    const filtered = activeTasks
+    const basePool =
+      statusFilter === "history"
+        ? historyTasks
+        : statusFilter === "pending"
+        ? pendingList
+        : statusFilter === "in_progress"
+        ? inProgList
+        : statusFilter === "on_hold"
+        ? holdList
+        : activeTasks;
+
+    const filtered = basePool
       .filter((it) => {
-        if (statusFilter === "pending" && it.dispatchStatus !== "pending") return false;
-        if (statusFilter === "in_progress" && it.dispatchStatus !== "in_progress") return false;
-
-        if (query) {
-          const brText = it.allocBranches.map((b) => `${b} ${it.alloc[b]}`).join(" ");
-          const hay = `${it.id} ${it.poNo} ${it.vendor} ${it.modelCode} ${it.nameZh} ${it.nameEn} ${it.barcode} ${brText}`.toLowerCase();
-          const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
-          for (const t of tokens) {
-            if (!hay.includes(t)) return false;
-          }
+        if (!query) return true;
+        const brText = it.allocBranches.map((b) => `${b} ${it.alloc[b]}`).join(" ");
+        const hay = `${it.id} ${it.poNo} ${it.vendor} ${it.modelCode} ${it.nameZh} ${it.nameEn} ${it.barcode} ${brText}`.toLowerCase();
+        const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+        for (const t of tokens) {
+          if (!hay.includes(t)) return false;
         }
         return true;
       })
       .sort((a, b) => {
-        if (a.dispatchStatus !== b.dispatchStatus) {
-          return a.dispatchStatus === "pending" ? -1 : 1;
+        if (statusFilter === "history") {
+          return (b.completedAt || 0) - (a.completedAt || 0);
         }
+        const order = { pending: 0, in_progress: 1, on_hold: 2 };
+        const oa = order[a.dispatchStatus] ?? 9;
+        const ob = order[b.dispatchStatus] ?? 9;
+        if (oa !== ob) return oa - ob;
         return (b.allocAt || 0) - (a.allocAt || 0);
       });
 
     document.getElementById("pickerSummaryBar").innerHTML =
-      `<span>🟡 Pending <strong>${pendingCount}</strong> · 🔵 In Progress <strong>${inProgCount}</strong></span>` +
-      `<span>✅ Completed: ${completedCount} (hidden here)</span>`;
+      statusFilter === "history"
+        ? `<span>📜 Completed History: <strong>${filtered.length}</strong> item(s)</span><span>Tap 🔄 Reopen to return an item to active tasks</span>`
+        : `<span>🟡 Pending <strong>${pendingList.length}</strong> · 🔵 In Progress <strong>${inProgList.length}</strong> · ⏸️ On Hold <strong>${holdList.length}</strong></span>` +
+          `<span>✅ History: ${historyTasks.length}</span>`;
 
     const listEl = document.getElementById("pickerList");
     if (!filtered.length) {
-      listEl.innerHTML = `
-        <div class="empty-state">
-          <div class="big">🎉</div>
-          <div><strong>No pending or active dispatch tasks!</strong></div>
-          <div style="margin-top:6px;font-size:12.5px;">New orders published by Boss will appear here automatically in real time.</div>
-        </div>
-      `;
+      listEl.innerHTML =
+        statusFilter === "history"
+          ? `<div class="empty-state"><div class="big">📜</div><div><strong>No completed dispatch tasks yet.</strong></div><div style="margin-top:6px;font-size:12.5px;">Tasks marked "✅ Complete" will move here automatically.</div></div>`
+          : `<div class="empty-state"><div class="big">🎉</div><div><strong>No active dispatch tasks in this view!</strong></div><div style="margin-top:6px;font-size:12.5px;">New orders published by Boss will appear here automatically in real time.</div></div>`;
       return;
     }
 
-    listEl.innerHTML = filtered.map(renderTaskCard).join("");
+    listEl.innerHTML = filtered.map((it) => renderTaskCard(it, statusFilter === "history")).join("");
   }
 
-  function renderTaskCard(it) {
+  function renderTaskCard(it, isHistory) {
     const app = window.POApp;
     const { esc, fmtTime } = app;
-    const isPending = it.dispatchStatus === "pending";
+    const st = it.dispatchStatus;
+    const isPending = st === "pending";
+    const isHold = st === "on_hold";
     const mainImg = (it.photos && it.photos.length ? it.photos[it.photos.length - 1].thumbUrl : "") || it.poPhoto || "";
     const doneCnt = it.doneBranches.length;
     const totalBr = it.allocBranches.length;
 
-    const statusBadge = isPending
-      ? `<span class="status-badge sb-amber">🟡 Pending Claim</span>`
-      : `<span class="status-badge sb-blue">🔵 Claimed · In Progress (${doneCnt}/${totalBr})</span>`;
+    let cardCls = "state-inprog";
+    let statusBadge = `<span class="status-badge sb-blue">🔵 In Progress (${doneCnt}/${totalBr})</span>`;
+    if (isHistory || st === "completed") {
+      cardCls = "state-done";
+      statusBadge = `<span class="status-badge sb-green">✅ Completed (${doneCnt}/${totalBr}) · ${fmtTime(it.completedAt)}</span>`;
+    } else if (isPending) {
+      cardCls = "state-pending";
+      statusBadge = `<span class="status-badge sb-amber">🟡 Pending Claim</span>`;
+    } else if (isHold) {
+      cardCls = "state-hold";
+      statusBadge = `<span class="status-badge sb-orange">⏸️ On Hold — Saved (${doneCnt}/${totalBr})</span>`;
+    }
 
     const branchesHtml = it.allocBranches
       .map((b) => {
@@ -81,7 +122,7 @@
         return `
           <label class="pbranch-item ${done ? "done" : ""}">
             <span class="pbranch-left">
-              <input type="checkbox" class="pbranch-chk" data-chk-item="${esc(it.id)}" data-chk-branch="${esc(b)}" ${done ? "checked" : ""} />
+              <input type="checkbox" class="pbranch-chk" data-chk-item="${esc(it.id)}" data-chk-branch="${esc(b)}" ${done ? "checked" : ""} ${isHistory ? "disabled" : ""} />
               <span class="pb-name">${esc(b)}</span>
             </span>
             <span class="pb-val">${esc(it.alloc[b])}</span>
@@ -90,15 +131,31 @@
       })
       .join("");
 
-    const footerActions = isPending
-      ? `<button type="button" class="btn btn-amber btn-full" data-claim="${esc(it.id)}">✋ Claim Task</button>`
-      : `<div class="quick-actions" style="width:100%;justify-content:space-between;">
-           <button type="button" class="btn btn-outline btn-sm" data-release="${esc(it.id)}">↩️ Release</button>
-           <button type="button" class="btn btn-green" data-complete="${esc(it.id)}" style="flex:1;">✅ Complete / Store Warehouse</button>
-         </div>`;
+    let footerActions = "";
+    if (isHistory) {
+      footerActions = `
+        <div class="quick-actions" style="width:100%;justify-content:space-between;">
+          <button type="button" class="btn btn-soft-red btn-sm" data-delete-history="${esc(it.id)}" title="Delete test/completed record and reset item">🗑️ Delete</button>
+          <button type="button" class="btn btn-outline btn-sm" data-reopen="${esc(it.id)}">🔄 Reopen to Active</button>
+        </div>`;
+    } else if (isPending) {
+      footerActions = `<button type="button" class="btn btn-amber btn-full" data-claim="${esc(it.id)}">✋ Claim Task</button>`;
+    } else if (isHold) {
+      footerActions = `
+        <div class="quick-actions" style="width:100%;justify-content:space-between;">
+          <button type="button" class="btn btn-soft-blue btn-sm" data-resume="${esc(it.id)}">▶️ Resume</button>
+          <button type="button" class="btn btn-green" data-complete="${esc(it.id)}" style="flex:1;">✅ Complete → History</button>
+        </div>`;
+    } else {
+      footerActions = `
+        <div class="quick-actions" style="width:100%;justify-content:space-between;">
+          <button type="button" class="btn btn-outline btn-sm" data-hold="${esc(it.id)}" style="border-color:#fb923c;color:#c2410c;background:#fff7ed;">⏸️ Hold to Save</button>
+          <button type="button" class="btn btn-green" data-complete="${esc(it.id)}" style="flex:1;">✅ Complete → History</button>
+        </div>`;
+    }
 
     return `
-      <article class="po-card ${isPending ? "state-pending" : "state-inprog"}" data-id="${esc(it.id)}">
+      <article class="po-card ${cardCls}" data-id="${esc(it.id)}">
         <div class="card-top">
           <div class="thumb-wrap" data-zoom="${esc(mainImg)}" data-cap="${esc(it.modelCode + " — " + it.nameEn)}">
             ${mainImg ? `<img src="${esc(mainImg)}" alt="" loading="lazy" />` : `<span class="thumb-placeholder">📦</span>`}
@@ -146,14 +203,44 @@
     app.toast("Task claimed!", "ok");
   }
 
-  function releaseTask(itemId) {
+  function holdToSaveTask(itemId) {
+    const app = window.POApp;
+    const it = app.getMergedItem(itemId);
+    if (!it) return;
+    app.updateLive(itemId, {
+      dispatchStatus: "on_hold",
+      heldAt: Date.now(),
+    });
+    app.toast(`⏸️ ${it.modelCode} saved & put On Hold (${it.doneBranches.length}/${it.allocBranches.length} done)!`, "warn");
+  }
+
+  function resumeTask(itemId) {
     const app = window.POApp;
     app.updateLive(itemId, {
-      dispatchStatus: "pending",
-      claimedBy: "",
-      claimedAt: 0,
+      dispatchStatus: "in_progress",
     });
-    app.toast("Released back to Pending queue (checked progress kept).", "warn");
+    app.toast("Resumed task to In Progress.", "ok");
+  }
+
+  function reopenTask(itemId) {
+    const app = window.POApp;
+    app.updateLive(itemId, {
+      dispatchStatus: "on_hold",
+      completedAt: 0,
+    });
+    app.toast("Reopened back to On Hold (progress kept).", "ok");
+  }
+
+  function deleteHistoryTask(itemId) {
+    const app = window.POApp;
+    const it = app.getMergedItem(itemId);
+    if (!it) return;
+    const ok = window.confirm(
+      `Delete "${it.modelCode}" from History & reset its test record?\n\nThis clears its dispatch, allocation, RSP, and checked count from Firebase.`
+    );
+    if (!ok) return;
+    app.removeLive(itemId);
+    app.toast(`🗑️ Deleted & reset record for ${it.modelCode}`, "warn");
   }
 
   function completeTask(itemId) {
@@ -163,7 +250,7 @@
     const undone = it.allocBranches.length - it.doneBranches.length;
     if (undone > 0) {
       const ok = window.confirm(
-        `${undone} branch(es) are still unchecked.\nMark as Complete (e.g. balance stored to warehouse) and remove from Pending board?`
+        `${undone} branch(es) are still unchecked.\nMove to History as Completed (e.g. balance stored to warehouse)?`
       );
       if (!ok) return;
     }
@@ -172,7 +259,7 @@
       completedBy: app.ensureUserName(),
       completedAt: Date.now(),
     });
-    app.toast(`✅ ${it.modelCode} completed & moved out of Pending board!`, "ok");
+    app.toast(`✅ ${it.modelCode} completed & moved to History!`, "ok");
   }
 
   function init() {
@@ -214,19 +301,17 @@
         return;
       }
       const claimBtn = e.target.closest("[data-claim]");
-      if (claimBtn) {
-        claimTask(claimBtn.dataset.claim);
-        return;
-      }
-      const relBtn = e.target.closest("[data-release]");
-      if (relBtn) {
-        releaseTask(relBtn.dataset.release);
-        return;
-      }
+      if (claimBtn) { claimTask(claimBtn.dataset.claim); return; }
+      const holdBtn = e.target.closest("[data-hold]");
+      if (holdBtn) { holdToSaveTask(holdBtn.dataset.hold); return; }
+      const resumeBtn = e.target.closest("[data-resume]");
+      if (resumeBtn) { resumeTask(resumeBtn.dataset.resume); return; }
+      const reopenBtn = e.target.closest("[data-reopen]");
+      if (reopenBtn) { reopenTask(reopenBtn.dataset.reopen); return; }
+      const delHistBtn = e.target.closest("[data-delete-history]");
+      if (delHistBtn) { deleteHistoryTask(delHistBtn.dataset.deleteHistory); return; }
       const compBtn = e.target.closest("[data-complete]");
-      if (compBtn) {
-        completeTask(compBtn.dataset.complete);
-      }
+      if (compBtn) { completeTask(compBtn.dataset.complete); }
     });
 
     listEl.addEventListener("change", (e) => {
@@ -235,11 +320,12 @@
       const itemId = chk.dataset.chkItem;
       const branch = chk.dataset.chkBranch;
       const it = app.getMergedItem(itemId);
-      if (it && it.dispatchStatus === "pending") {
+      // Tapping a branch checkbox on Pending or On Hold auto-activates it to In Progress
+      if (it && (it.dispatchStatus === "pending" || it.dispatchStatus === "on_hold")) {
         app.updateLive(itemId, {
           dispatchStatus: "in_progress",
           claimedBy: "Claimed",
-          claimedAt: Date.now(),
+          claimedAt: it.claimedAt || Date.now(),
         });
       }
       app.toggleDispatchBranch(itemId, branch, chk.checked);
