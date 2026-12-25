@@ -28,7 +28,12 @@
     renderList();
   }
 
+  function syncBodyLockClass(isLocked) {
+    document.body.classList.toggle("picker-locked", !!isLocked);
+  }
+
   function clearLock(silent = false) {
+    syncBodyLockClass(false);
     if (!lockedItemId) return;
     lockedItemId = "";
     localStorage.removeItem(LS_LOCKED_ITEM);
@@ -45,7 +50,10 @@
 
   function renderList() {
     const app = window.POApp;
-    if (app.state.activeTab !== "picker") return;
+    if (app.state.activeTab !== "picker") {
+      syncBodyLockClass(false);
+      return;
+    }
 
     const all = app.getAllMergedItems();
 
@@ -84,19 +92,19 @@
     const sumEl = document.getElementById("pickerSummaryBar");
     const { esc } = app;
 
-    // ---------- LOCKED FOCUS VIEW ON IN PROGRESS TAB ----------
-    if (statusFilter === "in_progress" && lockedItemId) {
+    // ---------- FULL DISTRACTION-FREE FOCUS LOCK MODE ----------
+    if (lockedItemId) {
       const lockedIt = app.getMergedItem(lockedItemId);
       if (lockedIt) {
-        sumEl.innerHTML =
-          `<span>🔒 <strong>Focus Mode Active</strong> (this device only · live sync ON)</span>` +
-          `<span>Auto-unlocks on Hold or Complete</span>`;
+        statusFilter = "in_progress";
+        syncFilterPills();
+        syncBodyLockClass(true);
 
         listEl.innerHTML =
           `<div class="focus-lock-banner">
             <div>
-              <strong>🔒 Locked Focus: ${esc(lockedIt.modelCode)}</strong>
-              <div style="font-size:11.5px;opacity:.9;">Only showing this item on your screen. Others still see your live checkmarks.</div>
+              <strong>🔒 Focus Locked: ${esc(lockedIt.modelCode)}</strong>
+              <div style="font-size:11.5px;opacity:.9;">Navigation hidden to prevent mis-taps · Live sync active</div>
             </div>
             <div class="fl-actions">
               <button type="button" class="btn btn-outline btn-xs" data-unlock-focus style="background:#fff;color:#1e3a8a;border-color:#fff;">🔓 Unlock</button>
@@ -106,6 +114,8 @@
         return;
       }
     }
+
+    syncBodyLockClass(false);
 
     const basePool =
       statusFilter === "in_progress"

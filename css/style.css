@@ -299,6 +299,16 @@ body.on-home .bottom-nav { display: none !important; }
 }
 .focus-lock-banner .fl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
+/* Full Distraction-Free Focus Lock Mode (hides Home, bottom nav, search & picker tabs) */
+body.picker-locked #btnBackHome,
+body.picker-locked #bottomNav,
+body.picker-locked #view-picker .sticky-controls {
+  display: none !important;
+}
+body.picker-locked .app-main {
+  padding-bottom: 24px;
+}
+
 .card-top { display: flex; gap: 10px; align-items: flex-start; }
 .thumb-wrap {
   width: 72px; height: 72px; border-radius: 9px; overflow: hidden;
