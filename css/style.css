@@ -281,6 +281,23 @@ body.on-home .bottom-nav { display: none !important; }
 .po-card.state-inprog { border-left: 4px solid var(--blue); }
 .po-card.state-hold { border-left: 4px solid #ea580c; background: #fff7ed; }
 .po-card.state-warn { background: #fffbeb; border-color: #fcd34d; }
+.po-card.is-locked-focus {
+  grid-column: 1 / -1;
+  border: 2px solid var(--blue);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, .14);
+}
+.focus-lock-banner {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: #fff; padding: 10px 14px; border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, .2);
+  font-size: 13px;
+}
+.focus-lock-banner.subtle {
+  background: #eff6ff; color: #1e40af; border: 1.5px solid #93c5fd; box-shadow: none;
+}
+.focus-lock-banner .fl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .card-top { display: flex; gap: 10px; align-items: flex-start; }
 .thumb-wrap {

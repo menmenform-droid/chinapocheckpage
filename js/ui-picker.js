@@ -1,15 +1,47 @@
 /**
  * Workspace 3: Dispatch / Picker UI (English)
- * Workflow:
- *  - Pending -> Claim Task -> In Progress
- *  - Partial work -> Tap "⏸️ Hold to Save" -> stays saved as On Hold (checked branches preserved!)
- *  - Finished -> Tap "✅ Complete" -> disappears from active board & moves into Picker "📜 History" tab!
+ * Tabs (in order): In Progress (Default) | Pending | On Hold | History
+ * Local Focus Lock (localStorage only, does not affect other devices):
+ *  - Tap "🔒 Lock" on any In Progress item to focus strictly on that item (hides all others on this device)
+ *  - Survives page reload / close & reopen on this device
+ *  - Real-time branch checkbox sync continues identically for all users
+ *  - Automatically unlocks on "⏸️ Hold to Save", "✅ Complete", or if item leaves In Progress
  */
 (function () {
   "use strict";
 
+  const LS_LOCKED_ITEM = "chinaPo_picker_locked_item_v1";
+
   let query = "";
-  let statusFilter = "active"; // 'active' | 'pending' | 'in_progress' | 'on_hold' | 'history'
+  let statusFilter = "in_progress"; // 'in_progress' (default) | 'pending' | 'on_hold' | 'history'
+  let lockedItemId = localStorage.getItem(LS_LOCKED_ITEM) || "";
+
+  function setLock(itemId) {
+    lockedItemId = itemId || "";
+    if (lockedItemId) {
+      localStorage.setItem(LS_LOCKED_ITEM, lockedItemId);
+      statusFilter = "in_progress";
+      syncFilterPills();
+    } else {
+      localStorage.removeItem(LS_LOCKED_ITEM);
+    }
+    renderList();
+  }
+
+  function clearLock(silent = false) {
+    if (!lockedItemId) return;
+    lockedItemId = "";
+    localStorage.removeItem(LS_LOCKED_ITEM);
+    if (!silent) {
+      window.POApp.toast("🔓 Focus unlocked — showing all items.", "ok");
+    }
+  }
+
+  function syncFilterPills() {
+    document.querySelectorAll("#pickerStatusPills .fpill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.filter === statusFilter);
+    });
+  }
 
   function renderList() {
     const app = window.POApp;
@@ -17,15 +49,22 @@
 
     const all = app.getAllMergedItems();
 
-    const pendingList = all.filter((x) => x.dispatchStatus === "pending");
+    // Auto-unlock if locked item is no longer In Progress (e.g. On Hold / Completed / Deleted locally or remotely)
+    if (lockedItemId) {
+      const lockedIt = app.getMergedItem(lockedItemId);
+      const st = lockedIt ? lockedIt.dispatchStatus : "";
+      const definitelyNotInProg =
+        !lockedIt ||
+        (st && st !== "in_progress") ||
+        (app.state.fbInitialLoaded && st !== "in_progress");
+      if (definitelyNotInProg) {
+        clearLock(true);
+      }
+    }
+
     const inProgList = all.filter((x) => x.dispatchStatus === "in_progress");
+    const pendingList = all.filter((x) => x.dispatchStatus === "pending");
     const holdList = all.filter((x) => x.dispatchStatus === "on_hold");
-    const activeTasks = all.filter(
-      (x) =>
-        x.dispatchStatus === "pending" ||
-        x.dispatchStatus === "in_progress" ||
-        x.dispatchStatus === "on_hold"
-    );
     const historyTasks = all.filter((x) => x.dispatchStatus === "completed");
 
     // Update live counts on pills
@@ -35,23 +74,47 @@
         const el = pills.querySelector(`[data-filter="${f}"]`);
         if (el) el.textContent = t;
       };
-      setTxt("active", `All Active (${activeTasks.length})`);
-      setTxt("pending", `🟡 Pending (${pendingList.length})`);
       setTxt("in_progress", `🔵 In Progress (${inProgList.length})`);
+      setTxt("pending", `🟡 Pending (${pendingList.length})`);
       setTxt("on_hold", `⏸️ On Hold (${holdList.length})`);
       setTxt("history", `📜 History (${historyTasks.length})`);
     }
 
+    const listEl = document.getElementById("pickerList");
+    const sumEl = document.getElementById("pickerSummaryBar");
+    const { esc } = app;
+
+    // ---------- LOCKED FOCUS VIEW ON IN PROGRESS TAB ----------
+    if (statusFilter === "in_progress" && lockedItemId) {
+      const lockedIt = app.getMergedItem(lockedItemId);
+      if (lockedIt) {
+        sumEl.innerHTML =
+          `<span>🔒 <strong>Focus Mode Active</strong> (this device only · live sync ON)</span>` +
+          `<span>Auto-unlocks on Hold or Complete</span>`;
+
+        listEl.innerHTML =
+          `<div class="focus-lock-banner">
+            <div>
+              <strong>🔒 Locked Focus: ${esc(lockedIt.modelCode)}</strong>
+              <div style="font-size:11.5px;opacity:.9;">Only showing this item on your screen. Others still see your live checkmarks.</div>
+            </div>
+            <div class="fl-actions">
+              <button type="button" class="btn btn-outline btn-xs" data-unlock-focus style="background:#fff;color:#1e3a8a;border-color:#fff;">🔓 Unlock</button>
+            </div>
+          </div>` +
+          renderTaskCard(lockedIt, false, true);
+        return;
+      }
+    }
+
     const basePool =
-      statusFilter === "history"
-        ? historyTasks
+      statusFilter === "in_progress"
+        ? inProgList
         : statusFilter === "pending"
         ? pendingList
-        : statusFilter === "in_progress"
-        ? inProgList
         : statusFilter === "on_hold"
         ? holdList
-        : activeTasks;
+        : historyTasks;
 
     const filtered = basePool
       .filter((it) => {
@@ -68,37 +131,54 @@
         if (statusFilter === "history") {
           return (b.completedAt || 0) - (a.completedAt || 0);
         }
-        const order = { pending: 0, in_progress: 1, on_hold: 2 };
-        const oa = order[a.dispatchStatus] ?? 9;
-        const ob = order[b.dispatchStatus] ?? 9;
-        if (oa !== ob) return oa - ob;
         return (b.allocAt || 0) - (a.allocAt || 0);
       });
 
-    document.getElementById("pickerSummaryBar").innerHTML =
+    sumEl.innerHTML =
       statusFilter === "history"
-        ? `<span>📜 Completed History: <strong>${filtered.length}</strong> item(s)</span><span>Tap 🔄 Reopen to return an item to active tasks</span>`
-        : `<span>🟡 Pending <strong>${pendingList.length}</strong> · 🔵 In Progress <strong>${inProgList.length}</strong> · ⏸️ On Hold <strong>${holdList.length}</strong></span>` +
+        ? `<span>📜 Completed History: <strong>${filtered.length}</strong> item(s)</span><span>Tap 🔄 Reopen to return an item to On Hold</span>`
+        : `<span>🔵 In Progress <strong>${inProgList.length}</strong> · 🟡 Pending <strong>${pendingList.length}</strong> · ⏸️ On Hold <strong>${holdList.length}</strong></span>` +
           `<span>✅ History: ${historyTasks.length}</span>`;
 
-    const listEl = document.getElementById("pickerList");
+    // If user switched to another tab while still having a locked In Progress item, show quick return banner
+    let lockedReminderHtml = "";
+    if (lockedItemId && statusFilter !== "in_progress") {
+      const lockedIt = app.getMergedItem(lockedItemId);
+      if (lockedIt && lockedIt.dispatchStatus === "in_progress") {
+        lockedReminderHtml = `
+          <div class="focus-lock-banner subtle">
+            <span>🔒 Focus locked on <strong>${esc(lockedIt.modelCode)}</strong> (In Progress)</span>
+            <div class="fl-actions">
+              <button type="button" class="btn btn-primary btn-xs" data-goto-locked>👁️ Back to Locked Item</button>
+              <button type="button" class="btn btn-outline btn-xs" data-unlock-focus>🔓 Unlock</button>
+            </div>
+          </div>`;
+      }
+    }
+
     if (!filtered.length) {
-      listEl.innerHTML =
+      const emptyMsg =
         statusFilter === "history"
           ? `<div class="empty-state"><div class="big">📜</div><div><strong>No completed dispatch tasks yet.</strong></div><div style="margin-top:6px;font-size:12.5px;">Tasks marked "✅ Complete" will move here automatically.</div></div>`
-          : `<div class="empty-state"><div class="big">🎉</div><div><strong>No active dispatch tasks in this view!</strong></div><div style="margin-top:6px;font-size:12.5px;">New orders published by Boss will appear here automatically in real time.</div></div>`;
+          : statusFilter === "in_progress"
+          ? `<div class="empty-state"><div class="big">🔵</div><div><strong>No items currently In Progress.</strong></div><div style="margin-top:6px;font-size:12.5px;">Tap <strong>🟡 Pending (${pendingList.length})</strong> or <strong>⏸️ On Hold (${holdList.length})</strong> to claim or resume a task.</div></div>`
+          : `<div class="empty-state"><div class="big">🎉</div><div><strong>No dispatch tasks in this tab!</strong></div><div style="margin-top:6px;font-size:12.5px;">New orders published by Boss will appear in Pending automatically in real time.</div></div>`;
+      listEl.innerHTML = lockedReminderHtml + emptyMsg;
       return;
     }
 
-    listEl.innerHTML = filtered.map((it) => renderTaskCard(it, statusFilter === "history")).join("");
+    listEl.innerHTML =
+      lockedReminderHtml +
+      filtered.map((it) => renderTaskCard(it, statusFilter === "history", false)).join("");
   }
 
-  function renderTaskCard(it, isHistory) {
+  function renderTaskCard(it, isHistory, isLockedView) {
     const app = window.POApp;
     const { esc, fmtTime } = app;
     const st = it.dispatchStatus;
     const isPending = st === "pending";
     const isHold = st === "on_hold";
+    const isInProg = st === "in_progress";
     const mainImg = (it.photos && it.photos.length ? it.photos[it.photos.length - 1].thumbUrl : "") || it.poPhoto || "";
     const doneCnt = it.doneBranches.length;
     const totalBr = it.allocBranches.length;
@@ -114,6 +194,9 @@
     } else if (isHold) {
       cardCls = "state-hold";
       statusBadge = `<span class="status-badge sb-orange">⏸️ On Hold — Saved (${doneCnt}/${totalBr})</span>`;
+    }
+    if (isLockedView) {
+      cardCls += " is-locked-focus";
     }
 
     const branchesHtml = it.allocBranches
@@ -154,6 +237,12 @@
         </div>`;
     }
 
+    const lockControlHtml = isInProg
+      ? isLockedView
+        ? `<button type="button" class="btn btn-outline btn-xs" data-unlock-focus title="Unlock view to show all In Progress items">🔓 Unlock</button>`
+        : `<button type="button" class="btn btn-soft-blue btn-xs" data-lock-focus="${esc(it.id)}" title="Lock screen to focus only on this item">🔒 Lock Focus</button>`
+      : `<span style="font-size:11px;color:var(--muted);">Published: ${fmtTime(it.allocAt)}</span>`;
+
     return `
       <article class="po-card ${cardCls}" data-id="${esc(it.id)}">
         <div class="card-top">
@@ -179,7 +268,7 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           ${statusBadge}
-          <span style="font-size:11px;color:var(--muted);">Published: ${fmtTime(it.allocAt)}</span>
+          ${lockControlHtml}
         </div>
 
         <div class="picker-branches">
@@ -200,13 +289,16 @@
       claimedBy: "Claimed",
       claimedAt: Date.now(),
     });
-    app.toast("Task claimed!", "ok");
+    app.toast("Task claimed! Moved to In Progress.", "ok");
   }
 
   function holdToSaveTask(itemId) {
     const app = window.POApp;
     const it = app.getMergedItem(itemId);
     if (!it) return;
+    if (lockedItemId === itemId) {
+      clearLock(true);
+    }
     app.updateLive(itemId, {
       dispatchStatus: "on_hold",
       heldAt: Date.now(),
@@ -239,6 +331,7 @@
       `Delete "${it.modelCode}" from History & reset its test record?\n\nThis clears its dispatch, allocation, RSP, and checked count from Firebase.`
     );
     if (!ok) return;
+    if (lockedItemId === itemId) clearLock(true);
     app.removeLive(itemId);
     app.toast(`🗑️ Deleted & reset record for ${it.modelCode}`, "warn");
   }
@@ -253,6 +346,9 @@
         `${undone} branch(es) are still unchecked.\nMove to History as Completed (e.g. balance stored to warehouse)?`
       );
       if (!ok) return;
+    }
+    if (lockedItemId === itemId) {
+      clearLock(true);
     }
     app.updateLive(itemId, {
       dispatchStatus: "completed",
@@ -282,9 +378,8 @@
     document.getElementById("pickerStatusPills").addEventListener("click", (e) => {
       const btn = e.target.closest(".fpill");
       if (!btn) return;
-      document.querySelectorAll("#pickerStatusPills .fpill").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
       statusFilter = btn.dataset.filter;
+      syncFilterPills();
       renderList();
     });
 
@@ -298,6 +393,25 @@
       const copyEl = e.target.closest("[data-copy]");
       if (copyEl) {
         navigator.clipboard?.writeText(copyEl.dataset.copy).then(() => app.toast("Copied barcode: " + copyEl.dataset.copy, "ok"));
+        return;
+      }
+      const lockBtn = e.target.closest("[data-lock-focus]");
+      if (lockBtn) {
+        const id = lockBtn.dataset.lockFocus;
+        const it = app.getMergedItem(id);
+        setLock(id);
+        app.toast(`🔒 Focus locked on ${it?.modelCode || id} (this device only)`, "ok");
+        return;
+      }
+      if (e.target.closest("[data-unlock-focus]")) {
+        clearLock(false);
+        renderList();
+        return;
+      }
+      if (e.target.closest("[data-goto-locked]")) {
+        statusFilter = "in_progress";
+        syncFilterPills();
+        renderList();
         return;
       }
       const claimBtn = e.target.closest("[data-claim]");

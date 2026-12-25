@@ -50,6 +50,7 @@
       gasWebAppURL: "",
     },
     syncMode: "local",
+    fbInitialLoaded: true,
     activeTab: "home",
     listeners: new Set(),
   };
@@ -270,13 +271,16 @@
     disconnectFirebase();
     const url = state.cloud.firebaseDatabaseURL;
     if (!url) {
+      state.fbInitialLoaded = true;
       setSyncPill("local", "🟡 Local Mode");
       return false;
     }
     if (!window.firebase || !window.firebase.database) {
+      state.fbInitialLoaded = true;
       setSyncPill("offline", "🔴 SDK Error");
       return false;
     }
+    state.fbInitialLoaded = false;
     try {
       const appName = "chinaPoApp_" + Date.now();
       const baseCfg = window.APP_CLOUD_CONFIG?.firebaseConfig || {};
@@ -341,6 +345,12 @@
       });
 
       const liveRef = fbDb.ref(`${cPath}/live`);
+      liveRef.once("value").then(() => {
+        state.fbInitialLoaded = true;
+        notify();
+      }).catch(() => {
+        state.fbInitialLoaded = true;
+      });
       const onLiveAdd = liveRef.on("child_added", (snap) => {
         if (snap.key) {
           state.live[snap.key] = snap.val() || {};
@@ -863,6 +873,19 @@
 
     populateVendorSelects();
     connectFirebase();
+
+    // If this device has a Focus-Locked In-Progress item saved in localStorage, reopen straight to Picker!
+    const savedLocked = localStorage.getItem("chinaPo_picker_locked_item_v1");
+    if (savedLocked && state.items[savedLocked]) {
+      const lv = state.live[savedLocked];
+      // Reopen straight to Picker if still in_progress (or waiting for cloud sync)
+      if (!lv || !lv.dispatchStatus || lv.dispatchStatus === "in_progress") {
+        switchTab("picker");
+        return;
+      }
+      // Already held/completed locally -> clear stale lock and open Home
+      localStorage.removeItem("chinaPo_picker_locked_item_v1");
+    }
     switchTab("home");
   }
 
