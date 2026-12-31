@@ -126,6 +126,8 @@
       dispatchDone,
       completedBy: lv.completedBy || "",
       completedAt: lv.completedAt || 0,
+      archived: !!lv.archived,
+      archivedAt: lv.archivedAt || 0,
       remark: lv.remark || "",
       allocBranches,
       doneBranches,
@@ -143,6 +145,14 @@
       })
       .map(getMergedItem)
       .filter(Boolean);
+  }
+
+  function getActiveMergedItems() {
+    return getAllMergedItems().filter((it) => !it.archived);
+  }
+
+  function getArchivedMergedItems() {
+    return getAllMergedItems().filter((it) => !!it.archived);
   }
 
   /**
@@ -326,6 +336,7 @@
         const v = snap.val();
         if (k && v) {
           state.items[k] = v;
+          populateVendorSelects();
           persistLocal();
           notify();
         }
@@ -335,6 +346,16 @@
         const v = snap.val();
         if (k && v) {
           state.items[k] = v;
+          populateVendorSelects();
+          persistLocal();
+          notify();
+        }
+      });
+      const onItemRem = itemsRef.on("child_removed", (snap) => {
+        const k = snap.key;
+        if (k && !window.DEFAULT_PO_SEED?.items?.[k]) {
+          delete state.items[k];
+          populateVendorSelects();
           persistLocal();
           notify();
         }
@@ -342,32 +363,40 @@
       fbUnsubs.push(() => {
         itemsRef.off("child_added", onItemAdd);
         itemsRef.off("child_changed", onItemChg);
+        itemsRef.off("child_removed", onItemRem);
       });
 
       const liveRef = fbDb.ref(`${cPath}/live`);
       liveRef.once("value").then(() => {
         state.fbInitialLoaded = true;
+        populateVendorSelects();
         notify();
       }).catch(() => {
         state.fbInitialLoaded = true;
       });
       const onLiveAdd = liveRef.on("child_added", (snap) => {
         if (snap.key) {
+          const prevArch = !!state.live[snap.key]?.archived;
           state.live[snap.key] = snap.val() || {};
+          if (!!state.live[snap.key].archived !== prevArch) populateVendorSelects();
           persistLocal();
           notify();
         }
       });
       const onLiveChg = liveRef.on("child_changed", (snap) => {
         if (snap.key) {
+          const prevArch = !!state.live[snap.key]?.archived;
           state.live[snap.key] = snap.val() || {};
+          if (!!state.live[snap.key].archived !== prevArch) populateVendorSelects();
           persistLocal();
           notify();
         }
       });
       const onLiveRem = liveRef.on("child_removed", (snap) => {
         if (snap.key) {
+          const prevArch = !!state.live[snap.key]?.archived;
           delete state.live[snap.key];
+          if (prevArch) populateVendorSelects();
           persistLocal();
           notify();
         }
@@ -483,6 +512,104 @@
     return String(k).replace(/[.#$\[\]/]/g, "_");
   }
 
+  /**
+   * Append newly imported PO items WITHOUT touching any existing items or live checking data.
+   * Uses incremental Firebase update() with collision-proof IMP... unique IDs.
+   */
+  async function importPoItems(rawItems, batchMeta = {}) {
+    if (!Array.isArray(rawItems) || !rawItems.length) return [];
+    const now = Date.now();
+    const d = new Date(now);
+    const stamp =
+      String(d.getFullYear()).slice(-2) +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      String(d.getDate()).padStart(2, "0") +
+      String(d.getHours()).padStart(2, "0") +
+      String(d.getMinutes()).padStart(2, "0") +
+      String(d.getSeconds()).padStart(2, "0");
+
+    const batchName = String(batchMeta.batchName || "").trim() || `IMP-${stamp.slice(0, 6)}`;
+    const fbUpdates = {};
+    const added = [];
+
+    rawItems.forEach((raw, idx) => {
+      const seq = String(idx + 1).padStart(3, "0");
+      let id = `IMP${stamp}_${seq}`;
+      while (state.items[id] || fbUpdates[id]) {
+        id = `IMP${stamp}_${seq}_${Math.floor(Math.random() * 90 + 10)}`;
+      }
+      const qpc = Number(raw.qtyPerCtn) || 0;
+      const poCtn = Number(raw.poCtn) || 0;
+      const poTotalQty = Number(raw.poTotalQty) || Math.round(qpc * poCtn * 100) / 100;
+      const nameEn = String(raw.nameEn || raw.nameZh || raw.modelCode || "Unnamed Item").trim();
+      const nameZh = String(raw.nameZh || raw.nameEn || "").trim();
+      const itemObj = {
+        id,
+        poNo: String(raw.poNo || batchMeta.poNo || batchName).trim(),
+        vendor: String(raw.vendor || batchMeta.vendor || "New Supplier").trim(),
+        modelCode: String(raw.modelCode || `ITEM-${seq}`).trim(),
+        nameEn,
+        nameZh,
+        barcode: String(raw.barcode || "").trim(),
+        costRmb: Number(raw.costRmb) || 0,
+        qtyPerCtn: qpc,
+        poCtn,
+        poTotalQty,
+        poPhoto: String(raw.poPhoto || "").trim(),
+        notes: String(raw.notes || "").trim(),
+        batch: batchName,
+        importedAt: now,
+      };
+      state.items[id] = itemObj;
+      fbUpdates[id] = itemObj;
+      added.push(itemObj);
+    });
+
+    populateVendorSelects();
+    persistLocal();
+    notify();
+
+    if (fbDb && Object.keys(fbUpdates).length) {
+      await fbDb.ref(`chinaPo/containers/${state.containerId}/items`).update(fbUpdates);
+    }
+    return added;
+  }
+
+  /**
+   * Non-destructively archive or restore one or many items.
+   * Preserves ALL existing checked counts, photos, RSP, and allocations in Firebase!
+   */
+  async function setItemsArchived(itemIds, archived = true) {
+    if (!Array.isArray(itemIds) || !itemIds.length) return 0;
+    const now = Date.now();
+    const fbUpdates = {};
+
+    for (const id of itemIds) {
+      if (!state.items[id]) continue;
+      if (!state.live[id]) state.live[id] = {};
+      if (archived) {
+        state.live[id].archived = true;
+        state.live[id].archivedAt = now;
+        fbUpdates[`${id}/archived`] = true;
+        fbUpdates[`${id}/archivedAt`] = now;
+      } else {
+        delete state.live[id].archived;
+        delete state.live[id].archivedAt;
+        fbUpdates[`${id}/archived`] = null;
+        fbUpdates[`${id}/archivedAt`] = null;
+      }
+    }
+
+    populateVendorSelects();
+    persistLocal();
+    notify();
+
+    if (fbDb && Object.keys(fbUpdates).length) {
+      await fbDb.ref(`chinaPo/containers/${state.containerId}/live`).update(fbUpdates);
+    }
+    return itemIds.length;
+  }
+
   function addExtraItem(itemObj) {
     const id = itemObj.id || "EX" + String(Date.now()).slice(-5);
     const full = { ...itemObj, id };
@@ -537,7 +664,7 @@
       quickChips: state.quickChips,
       templates: state.templates,
     });
-    await fbDb.ref(`chinaPo/containers/${state.containerId}/items`).set(state.items);
+    await fbDb.ref(`chinaPo/containers/${state.containerId}/items`).update(state.items);
     toast(`Synced all ${Object.keys(state.items).length} PO SKUs to Firebase!`, "ok");
   }
 
@@ -666,7 +793,8 @@
     const hcEl = document.getElementById("homeContainerCode");
     if (hcEl) hcEl.textContent = state.containerId;
 
-    const all = getAllMergedItems();
+    const all = getActiveMergedItems();
+    const archivedCnt = getArchivedMergedItems().length;
     let checkedCnt = 0;
     let bossWaitingCnt = 0;
     let bossHistoryCnt = 0;
@@ -693,7 +821,7 @@
     const hPick = document.getElementById("homeBadgePicker");
     if (hPick) hPick.textContent = `${pendingCnt} pending · ${inProgCnt + holdCnt} active${holdCnt ? " (" + holdCnt + " hold)" : ""}`;
     const hAdm = document.getElementById("homeBadgeAdmin");
-    if (hAdm) hAdm.textContent = `${state.branches.length} branches · ${all.length} SKUs`;
+    if (hAdm) hAdm.textContent = `${state.branches.length} branches · ${all.length} active${archivedCnt ? " · " + archivedCnt + " archived" : ""}`;
 
     // Update Bottom Nav badges
     const setBadge = (id, n) => {
@@ -878,8 +1006,8 @@
     const savedLocked = localStorage.getItem("chinaPo_picker_locked_item_v1");
     if (savedLocked && state.items[savedLocked]) {
       const lv = state.live[savedLocked];
-      // Reopen straight to Picker if still in_progress (or waiting for cloud sync)
-      if (!lv || !lv.dispatchStatus || lv.dispatchStatus === "in_progress") {
+      // Reopen straight to Picker if still in_progress and not archived (or waiting for cloud sync)
+      if (!lv || (!lv.archived && (!lv.dispatchStatus || lv.dispatchStatus === "in_progress"))) {
         switchTab("picker");
         return;
       }
@@ -890,7 +1018,8 @@
   }
 
   function populateVendorSelects() {
-    const vendors = Array.from(new Set(Object.values(state.items).map((x) => x.vendor))).sort();
+    const active = getActiveMergedItems();
+    const vendors = Array.from(new Set(active.map((x) => x.vendor))).sort();
     ["checkerVendor", "bossVendor"].forEach((selId) => {
       const sel = document.getElementById(selId);
       if (!sel) return;
@@ -898,7 +1027,7 @@
       sel.innerHTML =
         `<option value="">All Vendors (${vendors.length})</option>` +
         vendors.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
-      sel.value = cur;
+      sel.value = vendors.includes(cur) ? cur : "";
     });
   }
 
@@ -910,6 +1039,8 @@
     fmtTime,
     getMergedItem,
     getAllMergedItems,
+    getActiveMergedItems,
+    getArchivedMergedItems,
     parseAllocationSummary,
     subscribe,
     notify,
@@ -917,6 +1048,8 @@
     updateLive,
     removeLive,
     clearAllLiveTestData,
+    importPoItems,
+    setItemsArchived,
     toggleDispatchBranch,
     addExtraItem,
     saveBranches,

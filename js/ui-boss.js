@@ -39,7 +39,7 @@
     const app = window.POApp;
     if (app.state.activeTab !== "boss") return;
 
-    const all = app.getAllMergedItems();
+    const all = app.getActiveMergedItems();
     const toAllocAll = all.filter((it) => isFoundByChecker(it) && !it.dispatchStatus);
     const historyAll = all.filter(isAllocatedHistory);
     const tplCount = Object.keys(app.state.templates || {}).length;

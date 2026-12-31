@@ -55,14 +55,15 @@
       return;
     }
 
-    const all = app.getAllMergedItems();
+    const all = app.getActiveMergedItems();
 
-    // Auto-unlock if locked item is no longer In Progress (e.g. On Hold / Completed / Deleted locally or remotely)
+    // Auto-unlock if locked item is archived or no longer In Progress (locally or remotely)
     if (lockedItemId) {
       const lockedIt = app.getMergedItem(lockedItemId);
       const st = lockedIt ? lockedIt.dispatchStatus : "";
       const definitelyNotInProg =
         !lockedIt ||
+        lockedIt.archived ||
         (st && st !== "in_progress") ||
         (app.state.fbInitialLoaded && st !== "in_progress");
       if (definitelyNotInProg) {
@@ -228,8 +229,11 @@
     if (isHistory) {
       footerActions = `
         <div class="quick-actions" style="width:100%;justify-content:space-between;">
-          <button type="button" class="btn btn-soft-red btn-sm" data-delete-history="${esc(it.id)}" title="Delete test/completed record and reset item">🗑️ Delete</button>
-          <button type="button" class="btn btn-outline btn-sm" data-reopen="${esc(it.id)}">🔄 Reopen to Active</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-soft-red btn-sm" data-delete-history="${esc(it.id)}" title="Delete test/completed record and reset item">🗑️ Delete</button>
+            <button type="button" class="btn btn-outline btn-sm" data-archive-one="${esc(it.id)}" title="Archive this completed item so it leaves active views">🗄️ Archive</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-reopen="${esc(it.id)}">🔄 Reopen</button>
         </div>`;
     } else if (isPending) {
       footerActions = `<button type="button" class="btn btn-amber btn-full" data-claim="${esc(it.id)}">✋ Claim Task</button>`;
@@ -434,6 +438,14 @@
       if (reopenBtn) { reopenTask(reopenBtn.dataset.reopen); return; }
       const delHistBtn = e.target.closest("[data-delete-history]");
       if (delHistBtn) { deleteHistoryTask(delHistBtn.dataset.deleteHistory); return; }
+      const archBtn = e.target.closest("[data-archive-one]");
+      if (archBtn) {
+        const id = archBtn.dataset.archiveOne;
+        const it = app.getMergedItem(id);
+        app.setItemsArchived([id], true);
+        app.toast(`🗄️ Archived ${it?.modelCode || id} (can restore anytime in Master)`, "ok");
+        return;
+      }
       const compBtn = e.target.closest("[data-complete]");
       if (compBtn) { completeTask(compBtn.dataset.complete); }
     });

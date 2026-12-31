@@ -33,7 +33,7 @@
     const app = window.POApp;
     if (app.state.activeTab !== "checker") return;
 
-    const all = app.getAllMergedItems();
+    const all = app.getActiveMergedItems();
     const filtered = all.filter(matchesFilter);
 
     const totalCtn = Math.round(all.reduce((s, x) => s + (Number(x.poCtn) || 0), 0) * 100) / 100;
